@@ -1,0 +1,193 @@
+# Guía mínima para dominar el procesamiento de texto en Bash
+
+> **Nota para mi yo del futuro:** No estudié todas las herramientas ni todas las opciones interminables de procesamiento de texto en Linux. En lugar de intentar memorizarlo todo, me enfoqué únicamente en el **conjunto mínimo de comandos necesarios para resolver más del 90% de las tareas reales** en terminal, revisión de logs y automatización rápida.
+
+## Índice rápido (en orden de aparición)
+
+| # | Comando | Qué hace en resumen |
+| :--- | :--- | :--- |
+| 1 | **`head` y `tail`** | Muestra el inicio (`head`) o el final (`tail`) de un archivo, y sigue logs en vivo (`tail -f`). |
+| 2 | **`grep`** | Filtra y muestra solo las líneas que coinciden (o no) con una palabra o patrón. |
+| 3 | **`cut`** | Corta y extrae columnas específicas usando un separador simple (comas, `:`, tabulaciones). |
+| 4 | **`tr`** | Reemplaza, borra o aplasta caracteres individuales (ej. pasar a minúsculas o quitar espacios extra). |
+| 5 | **`sort`** | Ordena líneas alfabéticamente, numéricamente o de mayor a menor. |
+| 6 | **`uniq`** | Elimina líneas duplicadas consecutivas o cuenta cuántas veces se repite cada una. |
+| 7 | **`sed`** | Edita texto línea por línea sobre la marcha (buscar y reemplazar o borrar líneas). |
+| 8 | **`awk`** | Extrae columnas con espacios irregulares, filtra con condiciones y hace cálculos/sumas. |
+
+
+---
+
+## 1. `head` y `tail` — Asomarse al archivo
+
+Sirven para ver solo el principio o el final de un archivo sin abrirlo entero (ideal cuando un archivo pesa gigas).
+
+* **Para qué se usa:** Inspeccionar cómo viene formateado un texto o ver qué acaba de pasar en un log.
+* **Ejemplos clave:**
+  ```bash
+  # Ver las primeras 10 líneas de un archivo
+  head archivo.txt
+
+  # Ver las últimas 20 líneas
+  tail -n 20 archivo.txt
+
+  # Ver un log en tiempo real mientras se van escribiendo líneas nuevas (Ctrl+C para salir)
+  tail -f /var/log/syslog
+  ```
+* **Truco mental:** `head` = cabeza (inicio), `tail` = cola (final). La opción `-f` significa *follow* (seguir en vivo).
+
+---
+
+## 2. `grep` — El buscador de líneas
+
+Filtra un texto y te muestra **únicamente las líneas** que contienen (o no contienen) lo que estás buscando.
+
+* **Para qué se usa:** Encontrar errores en un log, buscar palabras clave o limpiar líneas basura.
+* **Ejemplos clave:**
+  ```bash
+  # Buscar todas las líneas donde aparezca la palabra "ERROR"
+  grep "ERROR" app.log
+
+  # Buscar sin importar mayúsculas o minúsculas (-i)
+  grep -i "error" app.log
+
+  # Mostrar todas las líneas EXCEPTO las que tienen "INFO" (-v invierte la búsqueda)
+  grep -v "INFO" app.log
+
+  # Buscar varias palabras a la vez (-E permite usar el símbolo | como "O")
+  grep -E "ERROR|CRITICAL|FATAL" app.log
+
+  # Mostrar también el número de línea (-n)
+  grep -n "timeout" app.log
+  ```
+* **Truco mental:** Piensa en `grep` como un embudo: entra todo el archivo y solo pasan las líneas que cumplen tu filtro.
+
+---
+
+## 3. `cut` — El recortador de columnas simples
+
+Cuando cada línea tiene datos separados por un carácter fijo (como comas, dos puntos o tabulaciones), `cut` te deja quedarte solo con la columna que te interesa.
+
+* **Para qué se usa:** Extraer usuarios, fechas, IPs o valores concretos de líneas muy estructuradas.
+* **Ejemplos clave:**
+  ```bash
+  # Separar usando ':' (-d) y quedarse con la columna 1 (-f)
+  cut -d':' -f1 /etc/passwd
+
+  # Separar por comas y sacar las columnas 1 y 3
+  cut -d',' -f1,3 datos.csv
+  ```
+* **Limitación importante:** `cut` es muy simple; si los datos están separados por varios espacios irregulares (como la salida de muchos comandos), falla. Ahí es mejor usar `awk`.
+
+---
+
+## 4. `tr` — El transformador de caracteres individuales
+
+`tr` (*translate*) trabaja letra por letra o carácter por carácter. No entiende palabras ni columnas, solo cambia un carácter por otro, los borra o aplasta repetidos.
+
+* **Para qué se usa:** Pasar texto a minúsculas/mayúsculas, limpiar saltos de línea raros de Windows o convertir espacios múltiples en uno solo.
+* **Ejemplos clave:**
+  ```bash
+  # Convertir todo el texto a minúsculas
+  cat archivo.txt | tr 'A-Z' 'a-z'
+
+  # Aplastar espacios repetidos en un solo espacio (-s = squeeze)
+  echo "hola     mundo    cruel" | tr -s ' '
+
+  # Borrar un carácter específico (-d = delete), por ejemplo quitar el '\r' de archivos de Windows
+  cat archivo_windows.txt | tr -d '\r'
+  ```
+* **Truco mental:** `tr` solo lee desde la entrada estándar (usando `|` o `<`), no le puedes pasar el nombre del archivo directamente como `tr archivo.txt`.
+
+---
+
+## 5. `sort` — El ordenador
+
+Ordena las líneas de un archivo o del resultado de otro comando.
+
+* **Para qué se usa:** Poner orden alfabético o numérico, o preparar el terreno antes de contar repetidos con `uniq`.
+* **Ejemplos clave:**
+  ```bash
+  # Ordenar alfabéticamente
+  sort nombres.txt
+
+  # Ordenar números de verdad (-n), porque si no "10" va antes que "2"
+  sort -n numeros.txt
+
+  # Ordenar de mayor a menor (-r = reverse)
+  sort -nr numeros.txt
+
+  # Ordenar y eliminar duplicados al mismo tiempo (-u = unique)
+  sort -u nombres.txt
+  ```
+
+---
+
+## 6. `uniq` — El contador y limpiador de repetidos
+
+Elimina líneas duplicadas **consecutivas** o cuenta cuántas veces se repite cada línea.
+
+* **Regla de oro:** `uniq` solo detecta duplicados si están pegados uno debajo del otro. Por eso **casi siempre se usa después de `sort`**.
+* **Ejemplos clave:**
+  ```bash
+  # Eliminar duplicados
+  sort lista.txt | uniq
+
+  # Contar cuántas veces aparece cada elemento (-c) y ordenar del más frecuente al menos frecuente
+  sort ips.txt | uniq -c | sort -nr
+  ```
+* **Truco mental:** Ese combo (`sort | uniq -c | sort -nr`) es oro puro. Sirve para saber qué IP te ataca más, qué error ocurre más veces o qué palabra se repite más.
+
+---
+
+## 7. `sed` — El editor automático de texto (buscar y reemplazar)
+
+`sed` (*Stream Editor*) lee el texto línea por línea, le aplica una edición (normalmente buscar y reemplazar) y lo escupe modificado.
+
+* **Para qué se usa:** Cambiar palabras, limpiar símbolos o borrar líneas concretas sin abrir un editor como `vim` o `nano`.
+* **Ejemplos clave:**
+  ```bash
+  # Reemplazar la primera aparición de "perro" por "gato" en cada línea
+  sed 's/perro/gato/' archivo.txt
+
+  # Reemplazar TODAS las apariciones en cada línea (la 'g' al final es de global)
+  sed 's/perro/gato/g' archivo.txt
+
+  # Borrar todas las líneas que contengan la palabra "DEBUG"
+  sed '/DEBUG/d' app.log
+
+  # Borrar líneas vacías
+  sed '/^$/d' archivo.txt
+
+  # Editar el archivo directamente guardando los cambios (-i = in-place). ¡Cuidado, úsalo con precaución!
+  sed -i 's/viejo/nuevo/g' configuracion.conf
+  ```
+* **Truco mental:** La estructura `s/BUSCAR/REEMPLAZAR/g` es el 80% de lo que vas a usar en `sed`.
+
+---
+
+## 8. `awk` — El rey de las columnas y cálculos rápidos
+
+`awk` es casi un mini-lenguaje, pero para el día a día úsalo pensando así: **divide automáticamente cada línea en columnas llamadas `$1`, `$2`, `$3`...** (usando espacios o tabulaciones por defecto) y te deja elegir qué imprimir o sumar.
+
+* **Para qué se usa:** Extraer columnas cuando hay espacios irregulares, filtrar por valores numéricos y sumar totales.
+* **Variables mágicas de `awk`:**
+  * `$0`: toda la línea completa.
+  * `$1`, `$2`, `$3`: columna 1, 2, 3...
+  * `$NF`: la última columna de la línea.
+* **Ejemplos clave:**
+  ```bash
+  # Imprimir la primera y la tercera columna
+  awk '{print $1, $3}' archivo.txt
+
+  # Usar otro separador, por ejemplo dos puntos (-F)
+  awk -F':' '{print $1}' /etc/passwd
+
+  # Filtrar con condición: si la columna 3 es mayor a 500, imprime toda la línea
+  awk '$3 > 500 {print $0}' ventas.txt
+
+  # Sumar todos los números de la columna 2 y mostrar el total al final
+  awk '{suma += $2} END {print suma}' gastos.txt
+  ```
+* **Truco mental:** Si `cut` se queda corto porque hay muchos espacios sueltos o necesitas hacer una condición/suma, pasa directamente a `awk`.
+
