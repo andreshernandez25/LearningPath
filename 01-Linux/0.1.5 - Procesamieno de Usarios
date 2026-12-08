@@ -1,0 +1,136 @@
+# Gestión de Usuarios, Grupos y Permisos en Linux (Guía de Referencia)
+
+Guía esencial de comandos y conceptos clave de **User Management** en Linux, enfocada en administración de sistemas, servidores y entornos de contenedores.
+
+---
+
+## 1. Archivos Críticos del Sistema
+
+| Archivo | Propósito | Contenido clave |
+| :--- | :--- | :--- |
+| `/etc/passwd` | Información básica de cuentas | `usuario:x:UID:GID:comentario:home:shell` |
+| `/etc/shadow` | Contraseñas cifradas y políticas | Hash de contraseña, fecha de último cambio y expiración (solo lectura para `root`) |
+| `/etc/group` | Definición de grupos | `grupo:x:GID:lista_usuarios_secundarios` |
+| `/etc/gshadow` | Contraseñas y administradores de grupo | Seguridad y gestión delegada de grupos |
+| `/etc/sudoers` | Reglas de escalada de privilegios | Quién puede ejecutar qué comandos como `root` u otro usuario |
+| `/etc/sudoers.d/` | Reglas modulares de `sudo` | Archivos individuales para no tocar el archivo principal |
+
+---
+
+## 2. Inspección de Usuarios y Grupos
+
+| Comando | Descripción |
+| :--- | :--- |
+| `id <usuario>` | Muestra UID, GID primario y todos los grupos secundarios de un usuario |
+| `getent passwd <usuario>` | Consulta la cuenta (local o en directorios de red como LDAP/SSSD) |
+| `getent group <grupo>` | Consulta la información y miembros de un grupo |
+| `whoami` | Muestra el nombre del usuario efectivo actual |
+| `who` / `w` | Muestra qué usuarios tienen sesión activa actualmente en el sistema |
+| `last` / `lastlog` | Historial de inicios de sesión y último acceso por cuenta |
+
+---
+
+## 3. Ciclo de Vida de Usuarios (Crear, Modificar, Eliminar)
+
+### Creación (`useradd`)
+* `useradd -m <usuario>`: Crea un usuario estándar con su directorio `/home/<usuario>`.
+* `useradd -m -s /bin/bash -G <grupo1>,<grupo2> <usuario>`: Crea usuario con shell definida y grupos secundarios.
+* `useradd -r -M -s /usr/sbin/nologin <usuario>`: Crea una **cuenta de sistema/servicio** (UID bajo, sin `/home` y sin acceso interactivo por terminal).
+
+### Modificación (`usermod`)
+* `usermod -aG <grupo> <usuario>`: Agrega al usuario a un grupo secundario **sin sobrescribir** los que ya tiene (la `-a` es crítica).
+* `usermod -g <grupo> <usuario>`: Cambia el grupo **primario** del usuario.
+* `usermod -s <ruta_shell> <usuario>`: Cambia la shell asignada (ej. `/bin/bash` o `/usr/sbin/nologin`).
+* `usermod -L <usuario>` / `usermod -U <usuario>`: Bloquea (`Lock`) o desbloquea (`Unlock`) la contraseña de la cuenta.
+* `usermod -e AAAA-MM-DD <usuario>`: Establece fecha de expiración de la cuenta.
+
+### Eliminación (`userdel`)
+* `userdel <usuario>`: Elimina la cuenta dejando intacto su `/home` y sus archivos.
+* `userdel -r <usuario>`: Elimina la cuenta, su directorio `/home` y su spool de correo.
+> **Nota:** Si se borra un usuario sin borrar sus archivos en otras rutas, estos quedan "huérfanos" mostrando únicamente su antiguo **UID numérico**.
+
+---
+
+## 4. Contraseñas y Políticas de Expiración
+
+| Comando | Descripción |
+| :--- | :--- |
+| `passwd <usuario>` | Asigna o cambia la contraseña de un usuario |
+| `passwd -l <usuario>` / `passwd -u <usuario>` | Bloquea o desbloquea la contraseña |
+| `passwd -e <usuario>` | Fuerza al usuario a cambiar su contraseña en el próximo inicio de sesión |
+| `chage -l <usuario>` | Muestra la política de expiración actual de la cuenta y contraseña |
+| `chage -M <dias> <usuario>` | Define los días máximos de validez de una contraseña |
+| `chage -E AAAA-MM-DD <usuario>` | Define la fecha exacta en la que expira la cuenta |
+
+---
+
+## 5. Gestión de Grupos
+
+| Comando | Descripción |
+| :--- | :--- |
+| `groupadd <grupo>` | Crea un nuevo grupo estándar |
+| `groupadd -r <grupo>` | Crea un grupo de sistema (GID bajo) |
+| `groupmod -n <nuevo> <actual>` | Renombra un grupo existente |
+| `groupdel <grupo>` | Elimina un grupo (no debe ser el grupo primario de ningún usuario activo) |
+| `gpasswd -a <usuario> <grupo>` | Añade un usuario a un grupo |
+| `gpasswd -d <usuario> <grupo>` | Quita un usuario de un grupo |
+
+---
+
+## 6. Propiedad y Permisos Básicos
+
+### Cambio de Propietario y Grupo (`chown` / `chgrp`)
+* `chown <usuario> <ruta>`: Cambia solo el propietario.
+* `chown <usuario>:<grupo> <ruta>`: Cambia propietario y grupo en un solo paso.
+* `chown :<grupo> <ruta>` o `chgrp <grupo> <ruta>`: Cambia únicamente el grupo.
+* Agregar `-R` aplica el cambio de forma recursiva a directorios y su contenido.
+
+### Permisos Estándar (`chmod`)
+* **Valores octales:** `4` = Lectura (`r`), `2` = Escritura (`w`), `1` = Ejecución (`x`).
+* **Estructura:** `[Propietario][Grupo][Otros]` (ej. `750` = `rwxr-x---`, `640` = `rw-r-----`).
+* **Notación simbólica:** `chmod u+x`, `chmod g+w`, `chmod o-rwx`, `chmod a+r`.
+
+### Máscara de Permisos por Defecto (`umask`)
+Determina qué permisos se **restan** automáticamente al crear archivos o directorios nuevos:
+* **Base para archivos:** `666` (nunca nacen con permiso de ejecución por defecto).
+* **Base para directorios:** `777`.
+* **Cálculo práctico (resta bit a bit / permisos):**
+  * Con `umask 0022`: Archivos = `644` (`rw-r--r--`), Directorios = `755` (`rwxr-xr-x`).
+  * Con `umask 0027`: Archivos = `640` (`rw-r-----`), Directorios = `750` (`rwxr-x---`).
+
+---
+
+## 7. Permisos Especiales (Bit Adicional)
+
+Se colocan como un cuarto dígito octal a la izquierda (`[Especial][Propietario][Grupo][Otros]`):
+
+| Permiso | Octal | Simbólico | Efecto en Archivos | Efecto en Directorios |
+| :--- | :---: | :---: | :--- | :--- |
+| **SUID** | `4000` | `u+s` | Se ejecuta con los privilegios del **propietario** del binario | Sin efecto estándar en Linux |
+| **SGID** | `2000` | `g+s` | Se ejecuta con los privilegios del **grupo** del binario | Los archivos creados dentro **heredan el grupo del directorio** (vital para trabajo colaborativo) |
+| **Sticky Bit** | `1000` | `+t` | Sin efecto moderno | Impide que un usuario borre o renombre archivos de **otros usuarios** dentro del directorio (ej. `/tmp` con `1777`) |
+
+---
+
+## 8. Cambio de Contexto y Escalada de Privilegios
+
+### Cambio de sesión (`su`)
+* `su <usuario>`: Cambia de usuario manteniendo las variables de entorno y directorio actual.
+* `su - <usuario>` (o `su -l`): Inicia una **shell de login completa**, cargando el entorno, `PATH` y directorio home del usuario destino.
+
+### Ejecución delegada (`sudo`)
+* `sudo <comando>`: Ejecuta un comando como `root`.
+* `sudo -u <usuario> <comando>`: Ejecuta un comando bajo la identidad de otro usuario específico.
+* `sudo -i` / `sudo -s`: Abre una shell interactiva como `root`.
+* `visudo` o `visudo -f /etc/sudoers.d/<archivo>`: Única forma segura de editar reglas de `sudo` (valida la sintaxis antes de guardar para evitar bloquear el acceso administrativo).
+* **Sintaxis típica de regla:**
+  ```text
+  usuario ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx
+  ```
+
+---
+
+## 9. Conceptos Clave en Infraestructura y Contenedores
+
+* **El kernel valida números (UID/GID), no nombres:** Los nombres son solo etiquetas legibles tomadas de `/etc/passwd` y `/etc/group`. En volúmenes compartidos entre host y contenedores (Docker/Kubernetes), los permisos dependen de que coincidan los **UID/GID numéricos**.
+* **Principio de menor privilegio:** Los servicios y demonios deben correr bajo cuentas dedicadas sin shell (`nologin`), nunca como `root`, con permisos mínimos estrictos (`640`/`750`) en lugar de permisos abiertos (`777`).
