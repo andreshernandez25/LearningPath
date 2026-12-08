@@ -1,0 +1,135 @@
+# Package Management en Linux (Entorno RHEL / Fedora / Telco)
+
+Guía de referencia práctica centrada en lo que realmente se utiliza en infraestructura empresarial y telecomunicaciones (ecosistema Red Hat: RHEL, Fedora, Rocky/AlmaLinux), dejando fuera herramientas de escritorio como Snap.
+
+---
+
+## 1. Resumen Rápido de Comandos
+
+| Categoría | Comando | Uso Práctico |
+| :--- | :--- | :--- |
+| **Repositorios** | `dnf repolist` | Lista los repositorios activos en el servidor. |
+| **Repositorios** | `dnf config-manager --enable/--disable <repo>` | Activa o desactiva un repositorio específico. |
+| **Repositorios** | `dnf clean all && dnf makecache` | Limpia metadatos corruptos y reconstruye la caché. |
+| **Búsqueda** | `dnf search <término>` | Busca paquetes por nombre o descripción. |
+| **Búsqueda** | `dnf info <paquete>` | Muestra versión, repositorio de origen y detalles antes de instalar. |
+| **Búsqueda** | `dnf provides */<archivo>` | Identifica qué paquete provee un binario o librería faltante. |
+| **Instalación** | `dnf install <paquete>` | Instala un paquete y resuelve sus dependencias desde repositorios. |
+| **Instalación** | `dnf install ./<archivo>.rpm` | Instala un `.rpm` local resolviendo dependencias automáticamente. |
+| **Auditoría** | `dnf list installed` / `rpm -qa` | Lista todos los paquetes instalados en el sistema. |
+| **Auditoría** | `rpm -ql <paquete>` | Lista todos los archivos y rutas creados por un paquete. |
+| **Auditoría** | `rpm -Vf <ruta_archivo>` | Verifica si un archivo de paquete fue modificado respecto al original. |
+| **Historial** | `dnf history list` | Muestra el registro cronológico de instalaciones, updates y borrados. |
+| **Historial** | `dnf history info <ID>` | Detalla qué cambió exactamente en una transacción específica. |
+| **Mantenimiento** | `dnf check-update` | Consulta qué paquetes tienen actualizaciones disponibles sin aplicarlas. |
+| **Mantenimiento** | `dnf upgrade` | Actualiza paquetes instalados a sus últimas versiones disponibles. |
+| **Mantenimiento** | `dnf remove <paquete>` | Desinstala un paquete y las dependencias que dependen exclusivamente de él. |
+| **Mantenimiento** | `dnf autoremove` | Elimina dependencias huérfanas que ya ningún paquete necesita. |
+| **Recuperación** | `dnf history undo <ID>` | Revierte una transacción específica (útil tras una actualización fallida). |
+
+---
+
+## 2. Package Repositories (Gestión de Repositorios)
+
+En infraestructura Telco los servidores no apuntan libremente a internet; consumen mirrors internos, Red Hat Satellite o repositorios corporativos controlados.
+
+* **Ubicación de configuración:** `/etc/yum.repos.d/*.repo`
+* **Parámetros clave dentro de un archivo `.repo`:**
+  * `baseurl=` o `metalink=`: URL del servidor donde residen los paquetes.
+  * `enabled=1` (activo) o `enabled=0` (inactivo).
+  * `gpgcheck=1`: obliga a validar la firma criptográfica del paquete antes de instalarlo.
+  * `gpgkey=`: ruta local o URL de la llave pública GPG de confianza.
+* **Importar una llave GPG manualmente:**
+  ```bash
+  rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora
+  ```
+* **Ejecutar una instalación usando un repo deshabilitado solo para esa operación:**
+  ```bash
+  dnf --enablerepo=<nombre_repo> install <paquete>
+  ```
+
+---
+
+## 3. Finding & Installing Packages (Búsqueda e Instalación)
+
+En servidores productivos (minimal install) suelen faltar utilidades de red o diagnóstico (`dig`, `netstat`, `tcpdump`). El nombre del comando rara vez coincide con el nombre del paquete.
+
+* **Encontrar qué paquete instala un comando faltante:**
+  ```bash
+  dnf provides */dig
+  ```
+* **Inspeccionar antes de instalar (versión, arquitectura y repo):**
+  ```bash
+  dnf info bind-utils
+  ```
+* **Instalar sin confirmación interactiva (útil en scripts):**
+  ```bash
+  dnf install -y bind-utils
+  ```
+* **Instalar un paquete descargado localmente (`.rpm`) resolviendo dependencias:**
+  ```bash
+  dnf install ./agente-monitoreo-1.2.x86_64.rpm
+  ```
+
+---
+
+## 4. Listing & Auditing Installed Packages (Inventario y Auditoría)
+
+Necesario para troubleshooting, verificación de versiones en incidentes y auditorías de seguridad.
+
+* **Verificar si un paquete específico está instalado:**
+  ```bash
+  rpm -qa | grep -i openssl
+  ```
+* **Saber a qué paquete pertenece un archivo existente en el sistema:**
+  ```bash
+  rpm -qf /etc/ssh/sshd_config
+  ```
+* **Ver qué archivos dejó un paquete en el sistema (configuración, binarios, logs):**
+  ```bash
+  rpm -ql nginx
+  ```
+* **Auditar integridad de archivos (detecta cambios de tamaño, permisos o hash MD5/SHA):**
+  ```bash
+  rpm -Vf /etc/ssh/sshd_config
+  ```
+  *(Si no devuelve salida, el archivo está intacto respecto al paquete original; si muestra caracteres como `S.5....T.`, fue alterado).*
+
+---
+
+## 5. Install / Remove / Upgrade & Rollback (Ciclo de Vida y Reversión)
+
+En entornos críticos, actualizar a ciegas o borrar sin revisar dependencias puede tumbar servicios.
+
+* **Auditar actualizaciones disponibles antes de ejecutar cambios:**
+  ```bash
+  dnf check-update
+  ```
+* **Actualizar un solo paquete crítico en lugar de todo el sistema:**
+  ```bash
+  dnf upgrade openssl
+  ```
+* **Revisar el historial de cambios en el servidor:**
+  ```bash
+  dnf history list
+  dnf history info 14
+  ```
+* **Revertir una instalación o actualización problemática:**
+  ```bash
+  dnf history undo 14
+  ```
+* **Bloquear la versión de un paquete para evitar que `dnf upgrade` lo actualice por accidente** *(requiere plugin `python3-dnf-plugin-versionlock`)*:
+  ```bash
+  dnf versionlock add <paquete>
+  dnf versionlock list
+  dnf versionlock delete <paquete>
+  ```
+
+---
+
+## 6. Nota sobre `rpm` vs `dnf`
+
+* **`dnf`** es el gestor de alto nivel: habla con los repositorios, descarga metadatos, resuelve dependencias y mantiene el historial de transacciones. Es la herramienta principal de operación diaria.
+* **`rpm`** es la base de bajo nivel: consulta la base de datos local de paquetes instalados y verifica archivos en disco sin necesidad de red ni repositorios.
+
+```
