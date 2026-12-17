@@ -1,0 +1,145 @@
+
+## Tabla de Resumen
+
+| Concepto | Para qué sirve | Sintaxis clave |
+| :--- | :--- | :--- |
+| Shebang y ejecución | Definir intérprete y dar permisos | `#!/bin/bash` y `chmod +x script.sh` |
+| Variables y comillas | Guardar valores evitando errores por espacios | `nombre="valor"` y `"$nombre"` |
+| Parámetros posicionales | Pasar argumentos al ejecutar el script | `$1`, `$2`, `$@`, `$#` |
+| Condicional `if` y `$?` | Tomar decisiones y verificar si el último comando falló | `if [ ... ]; then ... fi` y `$?` |
+| Bucle `for` | Repetir acciones sobre una lista o archivos | `for item in lista; do ... done` |
+| Pipes y entorno | Encadenar comandos y leer variables del sistema | `cmd1 \| cmd2` y `$HOME`, `$PATH` |
+
+---
+
+## 1. Estructura mínima y ejecución
+
+Todo script empieza con el **shebang** en la primera línea:
+
+```bash
+#!/bin/bash
+```
+
+Para ejecutarlo:
+
+```bash
+chmod +x mi_script.sh
+./mi_script.sh
+```
+
+---
+
+## 2. Variables y comillas
+
+* Sin espacios alrededor del `=`.
+* **Siempre** usar comillas dobles `"$variable"` al leerla para evitar que se rompa si contiene espacios o está vacía.
+
+```bash
+servicio="nginx"
+echo "Revisando el servicio: $servicio"
+```
+
+---
+
+## 3. Parámetros posicionales (argumentos)
+
+Permiten pasarle datos al script desde la terminal: `./script.sh valor1 valor2`
+
+* `$0`: nombre del script.
+* `$1`, `$2`, ...: primer argumento, segundo argumento, etc.
+* `$#`: cantidad total de argumentos recibidos.
+* `$@`: todos los argumentos por separado (usarlo como `"$@"`).
+
+```bash
+#!/bin/bash
+echo "Script: $0"
+echo "Primer argumento: $1"
+echo "Total de argumentos: $#"
+```
+
+---
+
+## 4. Condicionales (`if`) y código de salida (`$?`)
+
+Cada comando al terminar devuelve un código en `$?`:
+* `0` = éxito (sin errores).
+* Distinto de `0` = error.
+
+### Operadores de prueba comunes (`[ ... ]`)
+
+* **Archivos / directorios:** `-f` (existe y es archivo regular), `-d` (existe y es directorio), `-e` (existe).
+* **Texto:** `=` (igual), `!=` (distinto), `-z` (cadena vacía), `-n` (cadena no vacía).
+* **Números:** `-eq` (igual), `-ne` (distinto), `-gt` (mayor que), `-lt` (menor que).
+
+*Ojo:* siempre dejar espacios dentro de los corchetes: `[ -f "$archivo" ]`.
+
+```bash
+#!/bin/bash
+
+archivo="$1"
+
+if [ -z "$archivo" ]; then
+    echo "Error: debes pasar una ruta de archivo."
+    exit 1
+elif [ -f "$archivo" ]; then
+    echo "El archivo '$archivo' existe."
+else
+    echo "No se encontró '$archivo'."
+fi
+```
+
+---
+
+## 5. Bucle `for`
+
+Recorre una lista de elementos (palabras, números, archivos o salida de comandos).
+
+```bash
+#!/bin/bash
+
+# Recorrer una lista fija
+for servidor in server1 server2 server3; do
+    echo "Verificando $servidor..."
+done
+
+# Recorrer archivos en el directorio actual
+for log in *.log; do
+    if [ -f "$log" ]; then
+        echo "Log encontrado: $log"
+    fi
+done
+```
+
+---
+
+## 6. Pipes (`|`) y variables de entorno
+
+* Un **pipe** (`|`) envía la salida de un comando como entrada del siguiente.
+* Las **variables de entorno** están disponibles en todo el sistema (`$USER`, `$HOME`, `$PWD`, `$PATH`) o se pueden definir para un script con `export`.
+
+```bash
+# Ejemplo rápido combinando pipe + comando
+echo "Usuario actual: $USER"
+ls -la | grep ".sh"
+```
+
+---
+
+## 7. Plantilla base (combina todo)
+
+```bash
+#!/bin/bash
+
+if [ $# -eq 0 ]; then
+    echo "Uso: $0 <archivo1> [archivo2 ...]"
+    exit 1
+fi
+
+for ruta in "$@"; do
+    if [ -f "$ruta" ]; then
+        echo "OK: $ruta existe"
+    else
+        echo "ERROR: $ruta no existe"
+    fi
+done
+```
